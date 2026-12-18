@@ -1,0 +1,43 @@
+name: Verify the badge and mail changes on their submitted commits
+on:
+  push:
+    branches: [verify/1973-and-1985-race-dec18]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    name: Verify PR ${{ matrix.pr }} with Go ${{ matrix.go }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pr: 1973
+            source: '95331767f063c920985c5a73ada8441323fd3d67'
+            go: '1.26.3'
+          - pr: 1985
+            source: 'c7e39bce5a854349c820caa28c897739136374f7'
+            go: '1.26.10'
+    steps:
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - name: Verify the published commit and Go version
+        env:
+          CHECKED_SOURCE: ${{ matrix.source }}
+          CHECKED_GO: ${{ matrix.go }}
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = "$CHECKED_SOURCE"
+          go version
+          test "$(go env GOVERSION)" = "go$CHECKED_GO"
+      - name: Build the binary
+        run: go build
+      - name: Run all packages with the race detector and loopback ping
+        run: sudo env "PATH=$PATH" "GOROOT=$GOROOT" go test ./... -race
